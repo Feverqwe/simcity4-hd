@@ -150,15 +150,11 @@ func buildWindowEntries(stock uiStock, config string, windows bool, art uiArtwor
 				joinID.Group -= 0x20
 				artScale = 2
 			}
-			if usesStockWindowAlpha(joinID) {
-				edgeFrames := 0
-				if (joinID.Group == 0xe74a40b7 && joinID.Instance == 0xbdd0852c) ||
-					(joinID.Group == 0xe74a40b6 && joinID.Instance == 0xa0653af9) {
-					// Preserve the thin borders of the Add My Sim and Polls artwork.
-					edgeFrames = asset.atlas.frames
-				}
+			if (joinID.Group == 0xe74a40b7 && joinID.Instance == 0xbdd0852c) ||
+				(joinID.Group == 0xe74a40b6 && joinID.Instance == 0xa0653af9) {
+				// Retain the colors of the thin Add My Sim and Polls borders.
 				finish := options.finish
-				options.variant += fmt.Sprintf("/stock-alpha-%d", edgeFrames)
+				options.variant += fmt.Sprintf("/stock-edge-rgb-%d", asset.atlas.frames)
 				options.finish = func(data []byte) ([]byte, error) {
 					if finish != nil {
 						var err error
@@ -167,7 +163,7 @@ func buildWindowEntries(stock uiStock, config string, windows bool, art uiArtwor
 							return nil, err
 						}
 					}
-					return preserveStockAlpha(original, data, artScale, edgeFrames)
+					return preserveStockEdgeRGB(original, data, artScale, asset.atlas.frames)
 				}
 			}
 			data, err := art.upscaleAtlas(asset.atlas, original, options)
@@ -187,26 +183,7 @@ func buildWindowEntries(stock uiStock, config string, windows bool, art uiArtwor
 	return entries, config, nil
 }
 
-func usesStockWindowAlpha(id dbpf.ID) bool {
-	switch id.Group {
-	case 0xe74a40b3:
-		// Mayor backdrop pieces meet at a hard edge.
-		return id.Instance == 0x39436963 || id.Instance == 0x15cb44b4
-	case 0xe74a40b6:
-		// The Polls outline overlays the score fill.
-		return id.Instance == 0x9d46b8f0 || id.Instance == 0x0cd075f5 || id.Instance == 0x95d9244f ||
-			id.Instance == 0xa0653af9
-	case 0xe74a40b7:
-		// My Sims HUD portrait and Add My Sim overlays.
-		return id.Instance == 0x94e742d5 || id.Instance == 0xbdd0852c
-	case 0xe74a40ba:
-		// The Select a My Sim button frames have a thin outline.
-		return id.Instance == 0x649fd6a1
-	}
-	return false
-}
-
-func preserveStockAlpha(stock, enlarged []byte, scale, edgeFrames int) ([]byte, error) {
+func preserveStockEdgeRGB(stock, enlarged []byte, scale, frames int) ([]byte, error) {
 	source, err := textures.DecodeRGBA(stock)
 	if err != nil {
 		return nil, err
@@ -216,23 +193,19 @@ func preserveStockAlpha(stock, enlarged []byte, scale, edgeFrames int) ([]byte, 
 		return nil, err
 	}
 	if art.Rect.Dx() != scale*source.Rect.Dx() || art.Rect.Dy() != scale*source.Rect.Dy() {
-		return nil, fmt.Errorf("invalid dimensions for stock alpha")
+		return nil, fmt.Errorf("invalid dimensions for stock edge colors")
 	}
-	frameWidth := 0
-	if edgeFrames > 0 {
-		frameWidth = source.Rect.Dx() / edgeFrames
-	}
+	frameWidth := source.Rect.Dx() / frames
 	for y := range art.Rect.Dy() {
 		for x := range art.Rect.Dx() {
 			sx, sy := x/scale, y/scale
 			pixel := source.NRGBAAt(sx, sy)
-			if frameWidth > 0 && pixel.A != 0 && (pixel.A != 255 ||
+			if pixel.A != 0 && (pixel.A != 255 ||
 				sx%frameWidth == 0 || sx%frameWidth == frameWidth-1 ||
 				source.NRGBAAt(sx-1, sy).A == 0 || source.NRGBAAt(sx+1, sy).A == 0 ||
 				source.NRGBAAt(sx, sy-1).A == 0 || source.NRGBAAt(sx, sy+1).A == 0) {
-				art.SetNRGBA(x, y, pixel)
-			} else {
-				art.Pix[art.PixOffset(x, y)+3] = pixel.A
+				start := art.PixOffset(x, y)
+				art.Pix[start], art.Pix[start+1], art.Pix[start+2] = pixel.R, pixel.G, pixel.B
 			}
 		}
 	}

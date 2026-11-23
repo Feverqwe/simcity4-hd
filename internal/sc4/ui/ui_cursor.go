@@ -10,6 +10,7 @@ import (
 
 	"github.com/Feverqwe/simcity4-hd/internal/sc4/dbpf"
 	textures "github.com/Feverqwe/simcity4-hd/internal/sc4/texture"
+	"github.com/Feverqwe/simcity4-hd/internal/sc4/upscale"
 )
 
 const cursorResource = 0xaa5c3144
@@ -162,6 +163,12 @@ func decodeCursorBitmap(dib []byte, width, height int) (*image.NRGBA, error) {
 
 func upscaleCursorFrame(source *image.NRGBA, art uiArtwork, scale int) (*image.NRGBA, error) {
 	recipe := fmt.Sprintf("cursor/%dx%d", source.Rect.Dx(), source.Rect.Dy())
+	if textures.AlphaVaries(source) {
+		recipe += "/" + upscale.AlphaModelRecipe
+		if scale == 2 {
+			recipe += "/alpha-weighted-x2/v1"
+		}
+	}
 	path := preparedPNGPath(art.cache, scale, recipe, source.Pix)
 	data, err := cachedPreparedPNG(path, func() ([]byte, error) {
 		frame, err := buildCursorFrame(source, art, scale)
@@ -189,8 +196,7 @@ func buildCursorFrame(source *image.NRGBA, art uiArtwork, scale int) (*image.NRG
 	if len(opaque) == 0 {
 		return image.NewNRGBA(image.Rect(0, 0, scale*w, scale*h)), nil
 	}
-	// Extend edge colors into clear pixels before RGB inference. The alpha
-	// channel comes directly from the original bitmap.
+	// Extend edge colors into clear pixels before the independent model passes.
 	rgb := image.NewNRGBA(source.Rect)
 	for y := range h {
 		for x := range w {
@@ -205,7 +211,7 @@ func buildCursorFrame(source *image.NRGBA, art uiArtwork, scale int) (*image.NRG
 					}
 				}
 			}
-			pixel.A = 255
+			pixel.A = source.NRGBAAt(x, y).A
 			rgb.SetNRGBA(x, y, pixel)
 		}
 	}
@@ -213,7 +219,6 @@ func buildCursorFrame(source *image.NRGBA, art uiArtwork, scale int) (*image.NRG
 	if err != nil {
 		return nil, err
 	}
-	// Variants with identical RGB share inference even when their masks differ.
 	data, err := renderX4Atlas(art.cache, dbpf.ID{Kind: cursorResource}, input, []int{w}, art.infer)
 	if err != nil {
 		return nil, err
@@ -222,11 +227,14 @@ func buildCursorFrame(source *image.NRGBA, art uiArtwork, scale int) (*image.NRG
 	if err != nil {
 		return nil, err
 	}
-	result := enlarged
-	if scale == 2 {
-		result = textures.HalfLanczosRGB(enlarged)
+	if scale != 2 {
+		return enlarged, nil
 	}
-	textures.RestoreLanczosAlpha(source, result)
+	if textures.AlphaVaries(source) {
+		return textures.HalfLanczosRGBA(enlarged), nil
+	}
+	result := textures.HalfLanczosRGB(enlarged)
+	textures.RestoreLanczosAlpha(enlarged, result)
 	return result, nil
 }
 

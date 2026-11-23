@@ -64,7 +64,6 @@ func (a uiArtwork) upscaleAtlas(spec layoutAtlas, original []byte, options atlas
 	if spec.project {
 		scale = 2
 	}
-	options.originalAlpha = scale == 2 && spec.source == (dbpf.ID{Kind: uiImage, Group: uiids.CatalogFrameGroup, Instance: disasterBackground})
 	data, err := preparedUIAtlas(a.cache, spec.source, original, widths, scale, options, a.infer)
 	if err == nil && a.processed != nil {
 		a.processed()
@@ -384,7 +383,7 @@ func buildNewsMarkers(stock uiStock, art uiArtwork) ([]dbpf.Entry, error) {
 		if err != nil {
 			return nil, err
 		}
-		path := preparedPNGPath(art.cache, 1, "news-marker/"+id.String(), data)
+		path := preparedPNGPath(art.cache, 1, "news-marker/"+upscale.AlphaModelRecipe+"/"+id.String(), data)
 		data, err = cachedPreparedPNG(path, func() ([]byte, error) {
 			return buildNewsMarker(id, data, art)
 		})
@@ -428,9 +427,8 @@ func buildNewsMarker(id dbpf.ID, data []byte, art uiArtwork) ([]byte, error) {
 		for x := range 18 {
 			stockPixel := source.NRGBAAt(x, y)
 			pixel := stockPixel
-			if stockPixel != background && stockPixel != uiColorKey && stockPixel.A != 0 {
+			if stockPixel != uiColorKey && (background.A == 0 || stockPixel != background && stockPixel.A != 0) {
 				pixel = projected.NRGBAAt(x, y)
-				pixel.A = stockPixel.A
 			}
 			source.SetNRGBA(x, y, pixel)
 		}

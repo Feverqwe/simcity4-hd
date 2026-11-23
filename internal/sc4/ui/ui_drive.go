@@ -19,7 +19,7 @@ func driveGaugeEntries(stock uiStock, art uiArtwork) ([]dbpf.Entry, error) {
 	}
 	entries := make([]dbpf.Entry, 0, len(atlases))
 	for _, atlas := range atlases {
-		entry, err := runtimeArtwork(stock, art, atlas.instance, atlas.frames, true)
+		entry, err := runtimeArtwork(stock, art, atlas.instance, atlas.frames)
 		if err != nil {
 			return nil, err
 		}

@@ -192,15 +192,7 @@ func filterAtlasPair(index, size int, keyed bool, at func(int) color.NRGBA) colo
 		byte((b + total/2) / total), byte((a + total/2) / total)}
 }
 
-func projectUIArtwork(original, enlarged []byte, widths []int, useEnlargedKey bool) ([]byte, error) {
-	return projectUIArtworkWithAlpha(original, enlarged, widths, false, useEnlargedKey)
-}
-
-func projectUIArtworkWithAlpha(original, enlarged []byte, widths []int, originalAlpha, useEnlargedKey bool) ([]byte, error) {
-	source, err := textures.DecodeRGBA(original)
-	if err != nil {
-		return nil, err
-	}
+func projectUIArtwork(source *image.NRGBA, enlarged []byte, widths []int, useEnlargedKey bool) ([]byte, error) {
 	atlas, err := textures.DecodeRGBA(enlarged)
 	if err != nil {
 		return nil, err
@@ -212,9 +204,6 @@ func projectUIArtworkWithAlpha(original, enlarged []byte, widths []int, original
 	projected, err := projectAtlas(atlas, widths, keyed)
 	if err != nil {
 		return nil, err
-	}
-	if originalAlpha {
-		textures.RestoreLanczosAlpha(source, projected)
 	}
 	return textures.EncodeRGBA(projected)
 }

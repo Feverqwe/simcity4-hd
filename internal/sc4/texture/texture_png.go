@@ -20,6 +20,22 @@ func DecodeRGBA(data []byte) (*image.NRGBA, error) {
 	return result, nil
 }
 
+func AlphaVaries(art *image.NRGBA) bool {
+	if art.Rect.Empty() {
+		return false
+	}
+	first := art.Pix[3]
+	for y := range art.Rect.Dy() {
+		row := art.Pix[y*art.Stride:][:4*art.Rect.Dx()]
+		for i := 3; i < len(row); i += 4 {
+			if row[i] != first {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 type rgbaPNG struct{ *image.NRGBA }
 
 func (rgbaPNG) Opaque() bool { return false }

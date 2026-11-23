@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
+	"image"
 	"image/png"
 	"io"
 	"os"
@@ -18,9 +19,9 @@ import (
 )
 
 type atlasOptions struct {
-	originalAlpha, enlargedKey bool
-	variant                    string
-	finish                     func([]byte) ([]byte, error)
+	enlargedKey bool
+	variant     string
+	finish      func([]byte) ([]byte, error)
 }
 
 func preparedPNGPath(cache string, scale int, recipe string, source []byte) string {
@@ -52,19 +53,27 @@ func cachedPreparedPNG(path string, build func() ([]byte, error)) ([]byte, error
 	return data, err
 }
 
-func atlasRecipe(id dbpf.ID, widths []int, options atlasOptions) string {
-	return fmt.Sprintf("atlas/%s/%v/%t/%t/%s", id, widths, options.originalAlpha, options.enlargedKey, options.variant)
+func atlasRecipe(id dbpf.ID, widths []int, options atlasOptions, source *image.NRGBA) string {
+	recipe := fmt.Sprintf("atlas/%s/%v/false/%t/%s", id, widths, options.enlargedKey, options.variant)
+	if textures.AlphaVaries(source) {
+		recipe += "/" + upscale.AlphaModelRecipe
+	}
+	return recipe
 }
 
 func renderX4Atlas(cache string, id dbpf.ID, stock []byte, widths []int, infer func([]byte) ([]byte, error)) ([]byte, error) {
-	path := preparedPNGPath(cache, 4, atlasRecipe(id, widths, atlasOptions{}), stock)
-	data, err := os.ReadFile(path)
-	if err == nil || !errors.Is(err, os.ErrNotExist) || infer == nil {
-		return data, err
-	}
 	source, err := textures.DecodeRGBA(stock)
 	if err != nil {
 		return nil, err
+	}
+	return renderX4AtlasFromSource(cache, id, stock, source, widths, infer)
+}
+
+func renderX4AtlasFromSource(cache string, id dbpf.ID, stock []byte, source *image.NRGBA, widths []int, infer func([]byte) ([]byte, error)) ([]byte, error) {
+	path := preparedPNGPath(cache, 4, atlasRecipe(id, widths, atlasOptions{}, source), stock)
+	data, err := os.ReadFile(path)
+	if err == nil || !errors.Is(err, os.ErrNotExist) || infer == nil {
+		return data, err
 	}
 	atlas, err := inferAtlasCells(source, widths, 4, infer)
 	if err != nil {
@@ -75,15 +84,52 @@ func renderX4Atlas(cache string, id dbpf.ID, stock []byte, widths []int, infer f
 
 func preparedUIAtlas(cache string, id dbpf.ID, stock []byte, widths []int, scale int,
 	options atlasOptions, infer func([]byte) ([]byte, error)) ([]byte, error) {
-	path := preparedPNGPath(cache, scale, atlasRecipe(id, widths, options), stock)
-	return cachedPreparedPNG(path, func() ([]byte, error) {
-		data, err := renderX4Atlas(cache, id, stock, widths, infer)
+	source, err := textures.DecodeRGBA(stock)
+	if err != nil {
+		return nil, err
+	}
+	path := preparedPNGPath(cache, scale, atlasRecipe(id, widths, options, source), stock)
+	data, err := cachedPreparedPNG(path, func() ([]byte, error) {
+		data, err := renderX4AtlasFromSource(cache, id, stock, source, widths, infer)
 		if err == nil && scale == 2 {
-			data, err = projectUIArtworkWithAlpha(stock, data, widths, options.originalAlpha, options.enlargedKey)
+			data, err = projectUIArtwork(source, data, widths, options.enlargedKey)
 		}
 		if err == nil && options.finish != nil {
 			data, err = options.finish(data)
 		}
 		return data, err
 	})
+	if err != nil {
+		return nil, err
+	}
+	// Apply padding to exported pixels after the final projection and masks.
+	return padUIAtlas(data, widths, scale)
+}
+
+func padUIAtlas(data []byte, widths []int, scale int) ([]byte, error) {
+	atlas, err := textures.DecodeRGBA(data)
+	if err != nil {
+		return nil, err
+	}
+	changed := false
+	x := atlas.Rect.Min.X
+	for _, width := range widths {
+		right := x + width*scale
+		if width <= 0 || right > atlas.Rect.Max.X {
+			return nil, errors.New("invalid prepared UI atlas width")
+		}
+		cell := atlas.SubImage(image.Rect(x, atlas.Rect.Min.Y, right, atlas.Rect.Max.Y)).(*image.NRGBA)
+		// Preserve frames with a magenta color key and their hidden RGB.
+		if !hasColorKey(cell) && textures.PadTransparentEdges(cell) {
+			changed = true
+		}
+		x = right
+	}
+	if x != atlas.Rect.Max.X {
+		return nil, errors.New("invalid prepared UI atlas width")
+	}
+	if changed {
+		return textures.EncodeRGBA(atlas)
+	}
+	return data, nil
 }

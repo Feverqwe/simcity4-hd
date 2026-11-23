@@ -105,3 +105,73 @@ func HalfLanczosRGB(source *image.NRGBA) *image.NRGBA {
 	}
 	return result
 }
+
+type premultipliedSample struct {
+	channels [4]float64
+	opaque   bool
+}
+
+// HalfLanczosRGBA halves an image, weighting RGB by coverage during filtering.
+func HalfLanczosRGBA(source *image.NRGBA) *image.NRGBA {
+	result := HalfLanczosRGB(source)
+	RestoreLanczosAlpha(source, result)
+	width, height := result.Rect.Dx(), result.Rect.Dy()
+	xKernels := lanczosKernels(source.Rect.Dx(), width)
+	yKernels := lanczosKernels(source.Rect.Dy(), height)
+	rowCount := 1
+	for _, kernel := range yKernels {
+		rowCount = max(rowCount, len(kernel.weights))
+	}
+	// Retain only the rows needed by the current vertical filter window.
+	rows := make([]premultipliedSample, rowCount*width)
+	nextRow := 0
+	const unit = 1 << lanczosPrecision
+	for y, kernel := range yKernels {
+		for end := kernel.start + len(kernel.weights); nextRow < end; nextRow++ {
+			row := rows[nextRow%rowCount*width:][:width]
+			for x, horizontal := range xKernels {
+				value := premultipliedSample{opaque: true}
+				for i, weight := range horizontal.weights {
+					if weight == 0 {
+						continue
+					}
+					pixel := source.Pix[source.PixOffset(horizontal.start+i, nextRow):]
+					alpha := float64(pixel[3]) * float64(weight) / unit
+					for channel := range 3 {
+						value.channels[channel] += float64(pixel[channel]) * alpha
+					}
+					value.channels[3] += alpha
+					value.opaque = value.opaque && pixel[3] == 255
+				}
+				row[x] = value
+			}
+		}
+		for x := range width {
+			pixel := result.Pix[result.PixOffset(x, y):]
+			if pixel[3] == 0 {
+				continue
+			}
+			value := premultipliedSample{opaque: true}
+			for i, weight := range kernel.weights {
+				if weight == 0 {
+					continue
+				}
+				row := rows[(kernel.start+i)%rowCount*width+x]
+				for channel := range 4 {
+					value.channels[channel] += row.channels[channel] * float64(weight) / unit
+				}
+				value.opaque = value.opaque && row.opaque
+			}
+			// Keep ordinary RGB on fully opaque footprints and where the
+			// filtered alpha is too low to recover a straight color.
+			alpha := value.channels[3]
+			if value.opaque || alpha <= 0 {
+				continue
+			}
+			for channel := range 3 {
+				pixel[channel] = byte(min(255, max(0, math.Round(value.channels[channel]/alpha))))
+			}
+		}
+	}
+	return result
+}

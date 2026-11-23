@@ -29,10 +29,20 @@ func (a worldArtwork) texture(cache func(int) string, original []byte, placement
 	if err := a.ctx.Err(); err != nil {
 		return nil, err
 	}
-	name := fmt.Sprintf("%x.fsh", sha256.Sum256(original))
+	name, err := packedTextureName(original, a.scale)
+	if err != nil {
+		return nil, err
+	}
 	path := filepath.Join(cache(a.scale), name)
 	read := func(scale int) ([]byte, error) {
-		return os.ReadFile(filepath.Join(cache(scale), name))
+		if scale == a.scale {
+			return os.ReadFile(path)
+		}
+		other, err := packedTextureName(original, scale)
+		if err != nil {
+			return nil, err
+		}
+		return os.ReadFile(filepath.Join(cache(scale), other))
 	}
 	validate := func(data []byte) ([]byte, error) {
 		data, err := ReadWorldTexture(original, data, a.scale, placement, func() ([]byte, error) {
@@ -74,6 +84,35 @@ func (a worldArtwork) texture(cache func(int) string, original []byte, placement
 		return nil, err
 	}
 	return data, nil
+}
+
+func packedTextureName(stock []byte, scale int) (string, error) {
+	elements, err := textures.FSHLayout(stock)
+	if err != nil {
+		return "", err
+	}
+	var varyingAlpha, reducedAlpha bool
+	for _, element := range elements {
+		size, err := textures.ValidateBCElement(stock, element, 1, true)
+		if err != nil {
+			return "", err
+		}
+		start := element.Start + 16
+		if !textures.BCAlphaIsUniform(stock[start:start+size], element.Code) {
+			varyingAlpha = true
+			reducedAlpha = reducedAlpha || scale == 2 || element.MipCount() != 0
+		}
+	}
+	if !varyingAlpha {
+		return fmt.Sprintf("%x.fsh", sha256.Sum256(stock)), nil
+	}
+	key := sha256.New()
+	io.WriteString(key, upscale.AlphaModelRecipe+":")
+	if reducedAlpha {
+		io.WriteString(key, "alpha-weighted-x2/v1:")
+	}
+	key.Write(stock)
+	return fmt.Sprintf("%x.fsh", key.Sum(nil)), nil
 }
 
 func readPackedX2(stock []byte, placement bool, readX4 func() ([]byte, error)) []byte {

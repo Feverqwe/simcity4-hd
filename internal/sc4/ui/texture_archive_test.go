@@ -61,6 +61,119 @@ func TestPreparedAtlasSkipsResizingOnRepeat(t *testing.T) {
 	}
 }
 
+func TestPreparedAtlasPadsTransparentEdgesFromOldCache(t *testing.T) {
+	for _, scale := range []int{2, 4} {
+		t.Run(fmt.Sprintf("x%d", scale), func(t *testing.T) {
+			cache := t.TempDir()
+			id := dbpf.ID{Kind: uiImage, Group: catalogIconGroup, Instance: 123}
+			widths := []int{6, 6, 6}
+			source := image.NewNRGBA(image.Rect(0, 0, 18, 6))
+			stock, err := textures.EncodeRGBA(source)
+			if err != nil {
+				t.Fatal(err)
+			}
+			art := image.NewNRGBA(image.Rect(0, 0, 18*scale, 6*scale))
+			edge := 6*scale - 1
+			donor := color.NRGBA{R: 220, G: 160, A: 64}
+			art.SetNRGBA(edge, 0, donor)
+			art.SetNRGBA(edge-3, 0, color.NRGBA{B: 190, A: 255})
+			art.SetNRGBA(12*scale, 0, uiColorKey)
+			legacy, err := textures.EncodeRGBA(art)
+			if err != nil {
+				t.Fatal(err)
+			}
+			options := atlasOptions{}
+			path := preparedPNGPath(cache, scale, atlasRecipe(id, widths, options, source), stock)
+			if _, err := cachedPreparedPNG(path, func() ([]byte, error) { return legacy, nil }); err != nil {
+				t.Fatal(err)
+			}
+			padded, err := preparedUIAtlas(cache, id, stock, widths, scale, options, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			result, err := textures.DecodeRGBA(padded)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, check := range []struct {
+				point image.Point
+				want  color.NRGBA
+			}{
+				{image.Pt(edge-1, 0), color.NRGBA{R: 220, G: 160}},
+				{image.Pt(edge-2, 0), color.NRGBA{B: 190}},
+				{image.Pt(edge, 4), color.NRGBA{R: 220, G: 160}},
+				{image.Pt(edge-3, 3), color.NRGBA{B: 190}},
+				{image.Pt(edge-3, 4), color.NRGBA{B: 190}},
+				{image.Pt(edge-2, 4), color.NRGBA{}},
+				{image.Pt(edge+1, 0), color.NRGBA{}},
+				{image.Pt(12*scale, 1), color.NRGBA{}},
+			} {
+				if got := result.NRGBAAt(check.point.X, check.point.Y); got != check.want {
+					t.Errorf("pixel %v = %v, want %v", check.point, got, check.want)
+				}
+			}
+			for y := range art.Rect.Dy() {
+				for x := range art.Rect.Dx() {
+					before, after := art.NRGBAAt(x, y), result.NRGBAAt(x, y)
+					if before.A != after.A || before.A != 0 && before != after {
+						t.Fatalf("visible pixels or alpha changed at (%d, %d): %v -> %v", x, y, before, after)
+					}
+				}
+			}
+		})
+	}
+}
+
+func TestPreparedAtlasUsesModelCoverage(t *testing.T) {
+	ctx := context.Background()
+	cache := t.TempDir()
+	id := dbpf.ID{Kind: uiImage, Group: catalogIconGroup, Instance: 123}
+	source := image.NewNRGBA(image.Rect(0, 0, 4, 4))
+	for y := 1; y < 4; y++ {
+		for x := 1; x < 4; x++ {
+			source.SetNRGBA(x, y, color.NRGBA{R: 230, A: 255})
+		}
+	}
+	stock, err := textures.EncodeRGBA(source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	config := upscale.Config{Scale: 4, KeepUpscaledImages: true}
+	infer := upscale.CachedInference(ctx, cache, config, func(data []byte) ([]byte, error) {
+		input, err := textures.DecodeRGBA(data)
+		if err != nil {
+			return nil, err
+		}
+		pixel := color.NRGBA{R: 240, A: 255}
+		if input.NRGBAAt(2, 2) == (color.NRGBA{R: 255, G: 255, B: 255, A: 255}) {
+			pixel = color.NRGBA{R: 102, G: 102, B: 102, A: 255}
+		}
+		result := image.NewNRGBA(image.Rect(0, 0, 16, 16))
+		for y := range 16 {
+			for x := range 16 {
+				result.SetNRGBA(x, y, pixel)
+			}
+		}
+		return textures.EncodeRGBA(result)
+	})
+	for _, scale := range []int{2, 4} {
+		data, err := preparedUIAtlas(cache, id, stock, []int{4}, scale, atlasOptions{}, infer)
+		if err != nil {
+			t.Fatal(err)
+		}
+		art, err := textures.DecodeRGBA(data)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if p := art.NRGBAAt(scale+1, scale+1); p.A < 95 || p.A > 110 || p.R < 235 || p.G != 0 || p.B != 0 {
+			t.Errorf("x%d atlas did not combine RGB and model coverage: %v", scale, p)
+		}
+		if alpha := art.NRGBAAt(0, 0).A; alpha != 0 {
+			t.Errorf("x%d atlas gained coverage outside the stock artwork: %d", scale, alpha)
+		}
+	}
+}
+
 func TestTextureArchiveReusesInterfacePNGs(t *testing.T) {
 	ctx := context.Background()
 	cache := t.TempDir()

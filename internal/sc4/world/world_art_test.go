@@ -108,7 +108,7 @@ func TestWorldX2BuildKeepsX4Inference(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			wantX2, err := textures.EncodeBC(textures.HalfLanczosRGB(hd), stockPixels, 2, textures.BC1)
+			wantX2, err := textures.EncodeBC(textures.HalfLanczosRGB(hd), textures.BC1)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -168,6 +168,103 @@ func TestWorldX2BuildKeepsX4Inference(t *testing.T) {
 			again, err := art.texture(cache, stock, false)
 			if err != nil || !bytes.Equal(x2, again) || calls != 1 {
 				t.Fatalf("x2 cache replay failed (inference calls: %d): %v", calls, err)
+			}
+		})
+	}
+}
+
+func TestWorldTextureUsesModelAlphaAtBothDensities(t *testing.T) {
+	for _, format := range []byte{textures.BC1, textures.BC2} {
+		t.Run(fmt.Sprintf("format=%x", format), func(t *testing.T) {
+			mask := image.NewNRGBA(image.Rect(0, 0, 8, 8))
+			for y := 4; y < 8; y++ {
+				for x := 4; x < 8; x++ {
+					mask.SetNRGBA(x, y, color.NRGBA{R: 220, A: 255})
+				}
+			}
+			payload, err := textures.EncodeBC(mask, format)
+			if err != nil {
+				t.Fatal(err)
+			}
+			payload = append(payload, make([]byte, textures.BCBlockSize(format))...)
+			stock := make([]byte, 40)
+			copy(stock, "SHPI")
+			binary.LittleEndian.PutUint32(stock[4:], uint32(len(stock)+len(payload)))
+			binary.LittleEndian.PutUint32(stock[8:], 1)
+			copy(stock[12:], "G264test")
+			binary.LittleEndian.PutUint32(stock[20:], 24)
+			stock[24] = format
+			binary.LittleEndian.PutUint16(stock[28:], 8)
+			binary.LittleEndian.PutUint16(stock[30:], 8)
+			binary.LittleEndian.PutUint16(stock[38:], 1<<12)
+			stock = append(stock, payload...)
+			root := t.TempDir()
+			cache := func(scale int) string { return texturecache.ModelCache(root, scale) }
+			ctx := context.Background()
+			config := upscale.Config{Scale: 4, Tile: 64, Overlap: 16, KeepUpscaledImages: true}
+			modelCalls := 0
+			infer := upscale.CachedInference(ctx, root, config, func(data []byte) ([]byte, error) {
+				modelCalls++
+				result := image.NewNRGBA(image.Rect(0, 0, 32, 32))
+				if modelCalls == 1 {
+					return textures.EncodeRGBA(result)
+				}
+				input, err := textures.DecodeRGBA(data)
+				if err != nil {
+					return nil, err
+				}
+				for y := range 8 {
+					for x := range 8 {
+						alpha := mask.NRGBAAt(x, y).A
+						if expected := (color.NRGBA{R: alpha, G: alpha, B: alpha, A: 255}); input.NRGBAAt(x, y) != expected {
+							t.Fatalf("model received incorrect mask input at %d,%d", x, y)
+						}
+					}
+				}
+				// Return a gray fringe and emit white even outside the original bounds.
+				for y := range 32 {
+					for x := range 32 {
+						gray := byte(255)
+						if x >= 16 && x < 24 {
+							gray = 170
+							if format == textures.BC1 {
+								gray = 68
+							}
+						}
+						result.SetNRGBA(x, y, color.NRGBA{R: gray, G: gray, B: gray, A: 255})
+					}
+				}
+				return textures.EncodeRGBA(result)
+			})
+			art := worldArtwork{ctx: ctx, infer: infer}
+			var topX2 []byte
+			for _, scale := range []int{2, 4} {
+				art.scale = scale
+				packed, err := art.texture(cache, stock, false)
+				if err != nil {
+					t.Fatal(err)
+				}
+				result := textures.DecodeBC(packed[40:], 8*scale, 8*scale, format)
+				if clear, solid := result.NRGBAAt(0, 0).A, result.NRGBAAt(8*scale-1, 8*scale-1).A; clear != 0 || solid != 255 {
+					t.Fatalf("x%d changed clear/solid interiors to %d/%d", scale, clear, solid)
+				}
+				want := byte(170)
+				if format == textures.BC1 {
+					want = 0
+				}
+				if got := result.NRGBAAt(4*scale+1, 5*scale).A; got != want {
+					t.Errorf("x%d alpha from model = %d, want %d", scale, got, want)
+				}
+				block := textures.BCBlockSize(format)
+				top := textures.BCLevelBytes(8*scale, 8*scale, block)
+				if scale == 2 {
+					topX2 = packed[40 : 40+top]
+				} else if !bytes.Equal(packed[40+top:40+top+len(topX2)], topX2) {
+					t.Fatal("x4 mip differs from the corresponding x2 texture")
+				}
+			}
+			if modelCalls != 2 {
+				t.Fatalf("expected one RGB and one alpha inference across both scales, got %d", modelCalls)
 			}
 		})
 	}

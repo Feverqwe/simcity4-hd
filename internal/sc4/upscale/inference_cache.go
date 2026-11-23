@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
+	"image"
 	"image/png"
 	"io"
 	"os"
@@ -16,16 +17,49 @@ import (
 )
 
 const InferenceCacheFolder = "Textures-original"
+const AlphaModelRecipe = "hat-alpha/v2"
 
-// The key describes the model's input and settings. Changes to the output
-// packages, texture compression or atlas layout do not change the key.
 func CachedInference(ctx context.Context, cache string, config Config, infer func([]byte) ([]byte, error)) func([]byte) ([]byte, error) {
+	pass := cachedModelPass(ctx, cache, config, infer)
 	return func(input []byte) ([]byte, error) {
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
 		source, err := textures.DecodeRGBA(input)
 		if err != nil {
+			return nil, err
+		}
+		data, err := pass(input, source)
+		if err != nil || !textures.AlphaVaries(source) {
+			return data, err
+		}
+		mask := alphaModelInput(source)
+		maskInput, err := textures.EncodeRGBA(mask)
+		if err != nil {
+			return nil, err
+		}
+		maskOutput, err := pass(maskInput, mask)
+		if err != nil {
+			return nil, fmt.Errorf("upscale alpha: %w", err)
+		}
+		coverage, err := textures.DecodeRGBA(maskOutput)
+		if err != nil {
+			return nil, fmt.Errorf("decode upscaled alpha: %w", err)
+		}
+		art, err := textures.DecodeRGBA(data)
+		if err != nil {
+			return nil, err
+		}
+		applyModelAlpha(art, source, coverage, config.Scale)
+		return textures.EncodeRGBA(art)
+	}
+}
+
+// The key describes the model's input and settings. Changes to the output
+// packages, texture compression or atlas layout do not change the key.
+func cachedModelPass(ctx context.Context, cache string, config Config, infer func([]byte) ([]byte, error)) func([]byte, *image.NRGBA) ([]byte, error) {
+	return func(input []byte, source *image.NRGBA) ([]byte, error) {
+		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
 		width, height := source.Rect.Dx(), source.Rect.Dy()

@@ -137,7 +137,36 @@ func bcSelector(pixel, low, high color.NRGBA, transparent bool) byte {
 	}
 }
 
-func EncodeBC(art, source *image.NRGBA, scale int, format byte) ([]byte, error) {
+// BCAlphaIsUniform reports whether the packed level has a constant alpha channel.
+func BCAlphaIsUniform(data []byte, format byte) bool {
+	size := BCBlockSize(format)
+	var first uint64
+	for i := 0; i < len(data); i += size {
+		block := data[i : i+size]
+		var alpha uint64
+		if format == BC2 {
+			alpha = binary.LittleEndian.Uint64(block)
+			if alpha != (alpha&15)*0x1111111111111111 {
+				return false
+			}
+		} else if binary.LittleEndian.Uint16(block) <= binary.LittleEndian.Uint16(block[2:]) {
+			selectors := binary.LittleEndian.Uint32(block[4:])
+			transparent := selectors & (selectors >> 1) & 0x55555555
+			if transparent != 0 && transparent != 0x55555555 {
+				return false
+			}
+			alpha = uint64(transparent)
+		}
+		if i == 0 {
+			first = alpha
+		} else if alpha != first {
+			return false
+		}
+	}
+	return true
+}
+
+func EncodeBC(art *image.NRGBA, format byte) ([]byte, error) {
 	width, height := art.Rect.Dx(), art.Rect.Dy()
 	size := BCBlockSize(format)
 	result := make([]byte, width/4*(height/4)*size)
@@ -147,12 +176,13 @@ func EncodeBC(art, source *image.NRGBA, scale int, format byte) ([]byte, error) 
 			var pixels [16]color.NRGBA
 			block := result[offset : offset+size]
 			for i := range pixels {
-				u, v := x+i%4, y+i/4
-				pixels[i] = art.NRGBAAt(u, v)
-				pixels[i].A = source.NRGBAAt(u/scale, v/scale).A
+				pixel := art.NRGBAAt(x+i%4, y+i/4)
 				if format == BC2 {
-					block[i/2] |= (pixels[i].A / 17) << (4 * (i % 2))
+					block[i/2] |= byte((int(pixel.A)+8)/17) << (4 * (i % 2))
+				} else if pixel.A < 128 {
+					pixel.A = 0
 				}
+				pixels[i] = pixel
 			}
 			colorBlock := block[size-8:]
 			encodeBCColor(colorBlock, pixels, format == BC1)

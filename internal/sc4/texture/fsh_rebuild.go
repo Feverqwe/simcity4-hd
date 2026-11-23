@@ -77,14 +77,47 @@ func RebuildBCTexture(data []byte, scale int, preservePlacement bool,
 		if err != nil {
 			return nil, err
 		}
-		if scale == 2 {
-			return EncodeBC(HalfLanczosRGB(art), source, 2, e.Code)
+		if art.Bounds() != image.Rect(0, 0, 4*e.Width, 4*e.Height) {
+			return nil, errors.New("upscaler returned incorrect World texture dimensions")
 		}
-		encoded, err := EncodeBC(art, source, 4, e.Code)
+		uniformAlpha := BCAlphaIsUniform(payload, e.Code)
+		reduce := func() *image.NRGBA {
+			if uniformAlpha {
+				return HalfLanczosRGB(art)
+			}
+			return HalfLanczosRGBA(art)
+		}
+		encode := func(level *image.NRGBA, density int) ([]byte, error) {
+			if uniformAlpha {
+				alpha := source.Pix[3]
+				for y := range level.Rect.Dy() {
+					row := level.Pix[y*level.Stride:][:4*level.Rect.Dx()]
+					for i := 3; i < len(row); i += 4 {
+						row[i] = alpha
+					}
+				}
+			}
+			if !uniformAlpha && e.Code == BC1 {
+				// BC1's clear texels have no stored RGB. Extend edge colors
+				// wherever the model's coverage can expose those texels.
+				padTransparentEdges(level, func(x, y int) byte {
+					return source.Pix[source.PixOffset(x/density, y/density)+3]
+				})
+			}
+			return EncodeBC(level, e.Code)
+		}
+		if scale == 2 {
+			return encode(reduce(), 2)
+		}
+		var half *image.NRGBA
+		if e.MipCount() != 0 {
+			half = reduce()
+		}
+		encoded, err := encode(art, 4)
 		if err != nil || e.MipCount() == 0 {
 			return encoded, err
 		}
-		mip, err := EncodeBC(HalfLanczosRGB(art), source, 2, e.Code)
+		mip, err := encode(half, 2)
 		if err != nil {
 			return nil, err
 		}
