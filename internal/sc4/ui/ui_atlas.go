@@ -10,11 +10,13 @@ import (
 )
 
 var uiColorKey = color.NRGBA{R: 255, B: 255, A: 255}
+var uiTransparentColorKey = color.NRGBA{R: 255, B: 255}
 
-func hasColorKey(source *image.NRGBA) bool {
+func hasColorKey(source *image.NRGBA, allowZeroAlpha bool) bool {
 	for y := source.Rect.Min.Y; y < source.Rect.Max.Y; y++ {
 		for x := source.Rect.Min.X; x < source.Rect.Max.X; x++ {
-			if source.NRGBAAt(x, y) == uiColorKey {
+			pixel := source.NRGBAAt(x, y)
+			if pixel == uiColorKey || (allowZeroAlpha && pixel == uiTransparentColorKey) {
 				return true
 			}
 		}
@@ -197,9 +199,9 @@ func projectUIArtwork(source *image.NRGBA, enlarged []byte, widths []int, useEnl
 	if err != nil {
 		return nil, err
 	}
-	keyed := hasColorKey(source)
+	keyed := hasColorKey(source, false)
 	if useEnlargedKey {
-		keyed = hasColorKey(atlas)
+		keyed = hasColorKey(atlas, false)
 	}
 	projected, err := projectAtlas(atlas, widths, keyed)
 	if err != nil {

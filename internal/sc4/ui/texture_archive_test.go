@@ -66,18 +66,21 @@ func TestPreparedAtlasPadsTransparentEdgesFromOldCache(t *testing.T) {
 		t.Run(fmt.Sprintf("x%d", scale), func(t *testing.T) {
 			cache := t.TempDir()
 			id := dbpf.ID{Kind: uiImage, Group: catalogIconGroup, Instance: 123}
-			widths := []int{6, 6, 6}
-			source := image.NewNRGBA(image.Rect(0, 0, 18, 6))
+			widths := []int{6, 6, 6, 6}
+			source := image.NewNRGBA(image.Rect(0, 0, 24, 6))
 			stock, err := textures.EncodeRGBA(source)
 			if err != nil {
 				t.Fatal(err)
 			}
-			art := image.NewNRGBA(image.Rect(0, 0, 18*scale, 6*scale))
+			art := image.NewNRGBA(image.Rect(0, 0, 24*scale, 6*scale))
 			edge := 6*scale - 1
 			donor := color.NRGBA{R: 220, G: 160, A: 64}
 			art.SetNRGBA(edge, 0, donor)
 			art.SetNRGBA(edge-3, 0, color.NRGBA{B: 190, A: 255})
 			art.SetNRGBA(12*scale, 0, uiColorKey)
+			transparentKey := color.NRGBA{R: 255, B: 255}
+			art.SetNRGBA(18*scale, 0, transparentKey)
+			art.SetNRGBA(18*scale+1, 0, donor)
 			legacy, err := textures.EncodeRGBA(art)
 			if err != nil {
 				t.Fatal(err)
@@ -107,6 +110,7 @@ func TestPreparedAtlasPadsTransparentEdgesFromOldCache(t *testing.T) {
 				{image.Pt(edge-2, 4), color.NRGBA{}},
 				{image.Pt(edge+1, 0), color.NRGBA{}},
 				{image.Pt(12*scale, 1), color.NRGBA{}},
+				{image.Pt(18*scale, 0), transparentKey},
 			} {
 				if got := result.NRGBAAt(check.point.X, check.point.Y); got != check.want {
 					t.Errorf("pixel %v = %v, want %v", check.point, got, check.want)

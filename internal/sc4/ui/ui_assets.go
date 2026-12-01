@@ -114,7 +114,7 @@ func validatePortraitKey(original, prepared []byte) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	if hasColorKey(source) {
+	if hasColorKey(source, false) {
 		atlas, err := textures.DecodeRGBA(prepared)
 		if err != nil {
 			return nil, err

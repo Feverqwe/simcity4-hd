@@ -119,8 +119,8 @@ func padUIAtlas(data []byte, widths []int, scale int) ([]byte, error) {
 			return nil, errors.New("invalid prepared UI atlas width")
 		}
 		cell := atlas.SubImage(image.Rect(x, atlas.Rect.Min.Y, right, atlas.Rect.Max.Y)).(*image.NRGBA)
-		// Preserve frames with a magenta color key and their hidden RGB.
-		if !hasColorKey(cell) && textures.PadTransparentEdges(cell) {
+		// Some renderers also use magenta RGB in zero-alpha pixels as a key.
+		if !hasColorKey(cell, true) && textures.PadTransparentEdges(cell) {
 			changed = true
 		}
 		x = right

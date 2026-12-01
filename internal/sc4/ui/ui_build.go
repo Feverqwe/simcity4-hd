@@ -7,7 +7,6 @@ import (
 	"flag"
 	"fmt"
 	"image"
-	"image/color"
 	"image/draw"
 	"image/png"
 	"io"
@@ -332,7 +331,7 @@ func colorPollArrows(original, projected []byte) ([]byte, error) {
 		}
 		for y := range 18 {
 			for x := 14 * cell; x < 14*(cell+1); x++ {
-				pixel := color.NRGBA{R: 255, B: 255}
+				pixel := uiTransparentColorKey
 				if alpha := result.NRGBAAt(x, y).A; alpha >= 16 {
 					pixel = ink
 					pixel.A = alpha
@@ -421,7 +420,7 @@ func buildNewsMarker(id dbpf.ID, data []byte, art uiArtwork) ([]byte, error) {
 	if err != nil {
 		return nil, fmt.Errorf("News marker %s: %w", id, err)
 	}
-	keyed := hasColorKey(source)
+	keyed := hasColorKey(source, false)
 	projected := projectAtlasCell(projectAtlasCell(atlas, keyed), keyed)
 	for y := range 18 - offsetY {
 		for x := range 18 {
