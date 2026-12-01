@@ -56,15 +56,8 @@ func prepareMacGame(ctx context.Context, stock, originalExe, ui, bundle, stage s
 	if err != nil {
 		return err
 	}
-	var inactiveCursor []string
 	if !installed.Cursors {
-		uiPackages = slices.DeleteFunc(uiPackages, func(path string) bool {
-			if !macCursorPackage(path) {
-				return false
-			}
-			inactiveCursor = append(inactiveCursor, path)
-			return true
-		})
+		uiPackages = slices.DeleteFunc(uiPackages, macCursorPackage)
 	}
 	if err := macho.PatchLaunchSettings(patched, installed.skipIntro(), installed.DrawStats); err != nil {
 		return err
@@ -122,17 +115,6 @@ func prepareMacGame(ctx context.Context, stock, originalExe, ui, bundle, stage s
 			if err := ctx.Err(); err != nil {
 				return err
 			}
-			if err := gamefiles.CopyRegular(path, filepath.Join(folder, filepath.Base(path))); err != nil {
-				return err
-			}
-		}
-	}
-	if len(inactiveCursor) != 0 {
-		folder := macInactiveCursor(bundle)
-		if err := os.MkdirAll(folder, 0755); err != nil {
-			return err
-		}
-		for _, path := range inactiveCursor {
 			if err := gamefiles.CopyRegular(path, filepath.Join(folder, filepath.Base(path))); err != nil {
 				return err
 			}

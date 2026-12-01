@@ -114,10 +114,14 @@ func readInstalledSettings(game string, executable []byte) (setup.Settings, x86.
 		selected := strings.Fields(string(previous))
 		for _, entry := range parked {
 			option, scale := worldbuild.Package(entry.Name())
-			if entry.Type().IsRegular() && option != "" &&
-				(len(selected) == 0 || slices.Contains(selected, option)) {
+			if entry.Type().IsRegular() && option != "" && len(selected) == 0 {
 				settings.Options[option] = true
 				worldScale = scale
+			}
+		}
+		for _, option := range worldOptionIDs {
+			if slices.Contains(selected, option) {
+				settings.Options[option] = true
 			}
 		}
 		for _, scale := range []string{"2", "4"} {
@@ -578,7 +582,10 @@ func configureHD(ctx context.Context, command setup.Command, emit func(setup.Eve
 					option, packageScale := worldbuild.Package(name)
 					switch {
 					case option != "":
-						if packageScale != scale || !worldOptions[option] {
+						if !worldOptions[option] && entry.Type().IsRegular() {
+							continue
+						}
+						if packageScale != scale {
 							target = newInactive
 						}
 					case group.directory == inactive:
@@ -642,8 +649,10 @@ func configureHD(ctx context.Context, command setup.Command, emit func(setup.Eve
 			if err != nil {
 				return nil, err
 			}
-			if len(parked) > 0 || inactiveFiles != nil {
+			if len(parked) > 0 {
 				replacements = append(replacements, setupReplacement{newInactive, inactive})
+			} else if inactiveFiles != nil {
+				replacements = append(replacements, setupReplacement{target: inactive})
 			}
 			finalEXE := current
 			if replaceEXE {

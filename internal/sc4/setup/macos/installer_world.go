@@ -82,7 +82,10 @@ func planMacWorld(bundle string, current macSetupRecord, desired macSetupBuild, 
 				}
 				seen[strings.ToLower(name)] = true
 				path := filepath.Join(folder, name)
-				if density != scale || !selected[category] {
+				if !selected[category] {
+					continue
+				}
+				if density != scale {
 					plan.inactive = append(plan.inactive, path)
 				} else if !supplied[category] {
 					plan.active = append(plan.active, path)

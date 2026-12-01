@@ -1,7 +1,6 @@
 package macos
 
 import (
-	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -55,18 +54,6 @@ func planMacInstalledInterface(bundle string, current macSetupRecord, sources ma
 			return macInstalledInterface{}, fmt.Errorf("cannot reuse %s because it is not a regular file", name)
 		}
 		plan.packages = append(plan.packages, filepath.Join(dir, name))
-	}
-	if !slices.ContainsFunc(plan.packages, macCursorPackage) {
-		folder := macInactiveCursor(bundle)
-		parked, err := os.ReadDir(folder)
-		if err != nil && !errors.Is(err, os.ErrNotExist) {
-			return macInstalledInterface{}, err
-		}
-		for _, entry := range parked {
-			if macCursorPackage(entry.Name()) && entry.Type().IsRegular() {
-				plan.packages = append(plan.packages, filepath.Join(folder, entry.Name()))
-			}
-		}
 	}
 	if desired.Cursors && !slices.ContainsFunc(plan.packages, macCursorPackage) {
 		return macInstalledInterface{}, nil
