@@ -21,15 +21,13 @@ func macCursorPackage(path string) bool {
 	return false
 }
 
-func macCursorAssetScale(packages []string) int {
-	if hasMacPackage(packages, "cursors-hd-x4.dat") {
-		return 4
-	}
-	return 2
-}
-
 func macInactiveCursor(bundle string) string {
 	return filepath.Join(bundle, "Contents", "Resources", "SimCity4HD-InactiveCursor")
+}
+
+func macX4Package(path string) bool {
+	match := macWorldScale.FindStringSubmatch(strings.ToLower(filepath.Base(path)))
+	return match != nil && match[1] == "4"
 }
 
 func planMacInstalledInterface(bundle string, current macSetupRecord, sources macSetupSources) (macInstalledInterface, error) {
@@ -55,7 +53,8 @@ func planMacInstalledInterface(bundle string, current macSetupRecord, sources ma
 		}
 		plan.packages = append(plan.packages, filepath.Join(dir, name))
 	}
-	if desired.Cursors && !slices.ContainsFunc(plan.packages, macCursorPackage) {
+	if slices.ContainsFunc(plan.packages, macX4Package) ||
+		desired.Cursors && !slices.ContainsFunc(plan.packages, macCursorPackage) {
 		return macInstalledInterface{}, nil
 	}
 	scale, err := macHUDScale(plan.packages)

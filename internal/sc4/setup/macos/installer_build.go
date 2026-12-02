@@ -4,8 +4,8 @@ package macos
 
 import (
 	"errors"
-	"fmt"
 	"path/filepath"
+	"slices"
 	"strconv"
 
 	"github.com/Feverqwe/simcity4-hd/internal/sc4/exepatch/x86"
@@ -56,27 +56,17 @@ func (s *macSetupSources) readPreparedSettings(explicit map[string]bool) error {
 	s.overrideLoadingPreview = explicit["loading-preview"]
 	s.overrideCursors = explicit["hd-cursors"]
 	s.overrideLanguage = explicit["language"]
-	checkScale := func(field string, prepared int) error {
-		if explicit["texture-scale"] && prepared != s.Build.Scale {
-			return setup.FieldError(field, fmt.Errorf(
-				"The prepared build uses ×%d textures. Choose a ×%d build, change the texture scale, or clear the prepared build field.",
-				prepared, s.Build.Scale,
-			))
-		}
-		return nil
-	}
-	var scale int
 	if s.UI != "" {
 		packages, err := preparedMacPackages(&s.UI)
 		if err != nil {
 			return setup.FieldError("prepared-ui", err)
 		}
-		scale, err = macHUDScale(packages)
+		scale, err := macHUDScale(packages)
 		if err != nil {
 			return setup.FieldError("prepared-ui", err)
 		}
-		if err := checkScale("prepared-ui", scale); err != nil {
-			return err
+		if scale != setup.InstallerTextureScale || slices.ContainsFunc(packages, macX4Package) {
+			return setup.FieldError("prepared-ui", errors.New("Choose a prepared ×2 interface build or clear the prepared interface field."))
 		}
 	}
 	if s.World != "" {
@@ -88,13 +78,9 @@ func (s *macSetupSources) readPreparedSettings(explicit map[string]bool) error {
 		if err != nil {
 			return setup.FieldError("prepared-world", err)
 		}
-		if err := checkScale("prepared-world", worldScale); err != nil {
-			return err
+		if worldScale != setup.InstallerTextureScale {
+			return setup.FieldError("prepared-world", errors.New("Choose a prepared ×2 World build or clear the prepared World field."))
 		}
-		if scale != 0 && scale != worldScale {
-			return setup.FieldError("prepared-world", errors.New("UI and World must use the same texture scale"))
-		}
-		scale = worldScale
 		present := make(map[string]bool)
 		for _, path := range packages {
 			category, _ := macWorldCategory(filepath.Base(path), true)
@@ -108,9 +94,6 @@ func (s *macSetupSources) readPreparedSettings(explicit map[string]bool) error {
 			}
 		}
 		s.world.active = packages
-	}
-	if scale != 0 {
-		s.Build.Scale = scale
 	}
 	if s.Build.World && !s.Build.worldSelection().Any() {
 		return setup.FieldError("prepared-world", errors.New("Select at least one category of world textures."))

@@ -8,9 +8,9 @@ SimCity 4 UHD brings 4K display support, a larger interface, and sharper artwork
 
 ### Interface
 
-The UHD interface doubles the size of most controls compared with the original game at the same resolution. Both texture options use the same enlarged layout. The ×2 and ×4 settings control the detail of the artwork.
+The UHD interface doubles the size of most controls compared with the original game at the same resolution. Setup installs ×2 artwork.
 
-- **City controls.** Larger buttons, icons, and labels in God, Mayor, and My Sims modes, from construction and transport menus to Disasters, simulation speed, and Help. Button states fit their panels, and the animated 3D advisor portraits are sharper. Catalog icons and frames use the selected texture density at the same on-screen size.
+- **City controls.** Larger buttons, icons, and labels in God, Mayor, and My Sims modes, from construction and transport menus to Disasters, simulation speed, and Help. Button states fit their panels, and the animated 3D advisor portraits are sharper.
 - **Graphs and Data Views.** Larger plots and labels, thicker graph lines, and clearer legends. Data Views maps show terrain and water beneath the overlays. Mayor Rating arrows and City Opinion Polls meters retain their outlines.
 - **Budgets and ordinances.** Larger ledgers, funding sliders, Ordinance details, and Neighbor Deals. Amounts stay readable when values and lists refresh. Numeric fields accept your locale’s decimal separator.
 - **Queries, messages, and tutorials.** Building and route queries give more room to text, icons, and meters. News, advisor messages, tutorials, and tooltips wrap within their panels, with scrollbars that fit the larger layout. On Windows, the mod also fixes crashes involving the city HUD, certain menus, and building queries.
@@ -20,7 +20,7 @@ The UHD interface doubles the size of most controls compared with the original g
 
 ### World textures
 
-The World component upscales original game artwork at ×2 or ×4. In setup, choose which groups to install.
+The World component upscales original game artwork at ×2. In setup, choose which groups to install.
 
 - **Roads and rail** sharpen the transport network.
 - **Terrain** adds detail to the ground as you zoom in.
@@ -47,14 +47,14 @@ With **Interface** installed, open **Graphics Options** to choose the render res
 ## Install and play
 
 1. Download the installer for your platform and close SimCity 4. Run the EXE on Windows. On macOS, extract the ZIP and open **SimCity 4 UHD Setup**.
-2. If setup cannot find your Steam copy, select it under **Advanced options → Game folder**. In **Advanced options** you can also choose components, set the startup resolution, and turn the intro on or off. Setup defaults to ×2 textures.
+2. If setup cannot find your Steam copy, select it under **Advanced options → Game folder**. In **Advanced options** you can also choose components, set the startup resolution, and turn the intro on or off.
 3. Select **Install**. After setup finishes, select **Play** or launch **SimCity 4 Deluxe** from Steam.
 
 ### Texture generation and disk space
 
 Setup prepares textures from your installed copy of the game. It downloads the tools and model when it first needs to generate textures.
 
-- **Windows** requires an NVIDIA GPU with CUDA and bfloat16 support to generate textures. The full ×4 installation takes roughly 20 GiB, with additional space for the cache and downloads. Setup checks available space before building.
+- **Windows** requires an NVIDIA GPU with CUDA and bfloat16 support to generate textures. Setup checks available space for the selected components, cache, and downloads before building.
 - **macOS** uses Metal on Apple silicon and requires macOS 14 or later for texture generation.
 
 An existing cache with all the textures for your selected options lets setup skip GPU upscaling. You can pause a build and resume later using the same cache.

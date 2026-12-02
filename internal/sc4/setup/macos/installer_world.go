@@ -19,8 +19,8 @@ import (
 )
 
 type macWorldPlan struct {
-	active, inactive []string
-	missing          worldbuild.Selection
+	active  []string
+	missing worldbuild.Selection
 }
 
 func macWorldCategory(name string, explicit bool) (string, string) {
@@ -82,12 +82,10 @@ func planMacWorld(bundle string, current macSetupRecord, desired macSetupBuild, 
 				}
 				seen[strings.ToLower(name)] = true
 				path := filepath.Join(folder, name)
-				if !selected[category] {
+				if density != scale || !selected[category] {
 					continue
 				}
-				if density != scale {
-					plan.inactive = append(plan.inactive, path)
-				} else if !supplied[category] {
+				if !supplied[category] {
 					plan.active = append(plan.active, path)
 					available[category] = true
 				}

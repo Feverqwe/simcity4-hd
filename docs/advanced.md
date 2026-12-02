@@ -137,7 +137,8 @@ test ! -e "$copy" && test ! -L "$copy" && ditto "$stock" "$copy" &&
     ./simcity4-uhd setup install -target=aspyr -game "$copy" -prepared-ui "$ui" -prepared-world "$world"
 ```
 
-Use matching texture scales. For World only, pass `-ui=false` and omit
+Build both prepared packages with `-texture-scale 2` for Setup. For World
+only, pass `-ui=false` and omit
 `-prepared-ui`. For Interface only, pass `-world=false` and omit
 `-prepared-world`. Keep stdin open until setup prints an
 `installed` event. An EOF on stdin pauses setup, emits `stopped` and exits

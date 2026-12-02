@@ -463,7 +463,7 @@ func configureHD(ctx context.Context, command setup.Command, emit func(setup.Eve
 	}
 	scale := strconv.Itoa(desired.Scale)
 	cursorScaleChanged := desired.Features.HdCursors &&
-		setup.IsRegularFile(filepath.Join(game, "Plugins", modFolder, "cursors-hd-x4.dat")) != (scale == "4")
+		setup.IsRegularFile(filepath.Join(game, "Plugins", modFolder, "cursors-hd-x4.dat"))
 	wasRussian := settings.Choices["language"] == "russian"
 	rebuildUI := desired.ui && (!settings.Options["ui"] || desired.Features != oldUI ||
 		scale != settings.Choices["texture-scale"] || cursorScaleChanged || desired.russian != wasRussian ||
@@ -582,11 +582,8 @@ func configureHD(ctx context.Context, command setup.Command, emit func(setup.Eve
 					option, packageScale := worldbuild.Package(name)
 					switch {
 					case option != "":
-						if !worldOptions[option] && entry.Type().IsRegular() {
+						if (packageScale != scale || !worldOptions[option]) && entry.Type().IsRegular() {
 							continue
-						}
-						if packageScale != scale {
-							target = newInactive
 						}
 					case group.directory == inactive:
 						target = newInactive

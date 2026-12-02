@@ -258,7 +258,7 @@ func checkMacSetupSpace(ctx context.Context, parent string, sources macSetupSour
 			return err
 		}
 	}
-	for _, packages := range [][]string{uiPackages, sources.world.active, sources.world.inactive} {
+	for _, packages := range [][]string{uiPackages, sources.world.active} {
 		for _, path := range packages {
 			info, err := os.Stat(path)
 			if err != nil {

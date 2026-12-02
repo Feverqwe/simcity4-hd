@@ -52,6 +52,8 @@ type BuildOptions struct {
 	Features           x86.Options
 }
 
+const InstallerTextureScale = 2
+
 type Command struct {
 	Action, Target, Game, Cache, Archive, Resolution   string
 	PreparedUI, PreparedWorld                          string
@@ -134,7 +136,7 @@ func parseCommand(args []string) (Command, error) {
 	flags.StringVar(&c.Archive, "archive", "", "portable texture archive")
 	flags.StringVar(&c.ExportGroups, "groups", "", "comma-separated texture categories to export")
 	flags.StringVar(&c.Resolution, "resolution", "", "game resolution (WIDTHxHEIGHT, or auto)")
-	flags.IntVar(&c.Scale, "texture-scale", 2, "texture scale (2 or 4)")
+	flags.IntVar(&c.Scale, "texture-scale", InstallerTextureScale, "installer texture scale (2)")
 	flags.StringVar(&c.Language, "language", "game", "game language (game or russian)")
 	flags.StringVar(&c.PreparedUI, "prepared-ui", "", "prepared macOS UI build")
 	flags.StringVar(&c.PreparedWorld, "prepared-world", "", "prepared macOS World build")
@@ -191,8 +193,8 @@ func (c Command) ValidateOptions() error {
 	if c.Language == "russian" && !c.Interface {
 		return errors.New("Russian requires the UHD interface option.")
 	}
-	if c.Scale != 2 && c.Scale != 4 {
-		return errors.New("Choose a texture scale of 2 or 4.")
+	if c.Scale != InstallerTextureScale {
+		return FieldError("texture-scale", errors.New("Setup only installs ×2 textures."))
 	}
 	if c.World && c.PreparedWorld == "" && !c.Categories.Any() {
 		return errors.New("Select at least one category of world textures.")
@@ -224,14 +226,6 @@ func (c Command) WithInstalledOptions(settings Settings) Command {
 			c.Language = "game"
 		} else if language := settings.Choices["language"]; language != "" {
 			c.Language = language
-		}
-	}
-	if !c.Explicit["texture-scale"] {
-		switch settings.Choices["texture-scale"] {
-		case "2":
-			c.Scale = 2
-		case "4":
-			c.Scale = 4
 		}
 	}
 	return c

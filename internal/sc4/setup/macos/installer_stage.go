@@ -50,7 +50,7 @@ func prepareMacGame(ctx context.Context, stock, originalExe, ui, bundle, stage s
 		var original []byte
 		original, err = os.ReadFile(originalExe)
 		if err == nil {
-			patched, err = patchMacExecutable(original, installed, macCursorAssetScale(uiPackages))
+			patched, err = patchMacExecutable(original, installed)
 		}
 	}
 	if err != nil {
@@ -106,20 +106,6 @@ func prepareMacGame(ctx context.Context, stock, originalExe, ui, bundle, stage s
 			return err
 		}
 	}
-	if len(world.inactive) != 0 {
-		folder := macInactiveWorld(bundle)
-		if err := os.MkdirAll(folder, 0755); err != nil {
-			return err
-		}
-		for _, path := range world.inactive {
-			if err := ctx.Err(); err != nil {
-				return err
-			}
-			if err := gamefiles.CopyRegular(path, filepath.Join(folder, filepath.Base(path))); err != nil {
-				return err
-			}
-		}
-	}
 	if hasMacPackage(uiPackages, uibuild.RussianTextPackage) {
 		fontSource := filepath.Join(ui, "Fonts")
 		if reusedUI.bundle != "" {
@@ -142,14 +128,14 @@ func prepareMacGame(ctx context.Context, stock, originalExe, ui, bundle, stage s
 	return nil
 }
 
-func patchMacExecutable(stock []byte, build macSetupBuild, cursorScale int) ([]byte, error) {
+func patchMacExecutable(stock []byte, build macSetupBuild) ([]byte, error) {
 	var scale int
 	var options x86.Options
 	if build.Interface {
 		scale = build.Scale
 		options = x86.Options{
 			HdCursors: build.Cursors, RegionMap: build.RegionMap, LoadingPreview: build.LoadingPreview,
-			RussianBudgetTips: build.Language == "russian", RetinaText: build.RetinaText, CursorScale: cursorScale,
+			RussianBudgetTips: build.Language == "russian", RetinaText: build.RetinaText, CursorScale: setup.InstallerTextureScale,
 		}
 	}
 	return exepatch.Patch(stock, true, scale, options)
@@ -230,24 +216,13 @@ func macSetupExecutable(originalExe, ui string, packages []string, worldScale in
 	}
 	if len(patched) > len(original) {
 		options := macho.ReadOptions(original, patched)
-		options.CursorScale = macCursorAssetScale(packages)
+		options.CursorScale = setup.InstallerTextureScale
 		options.RussianBudgetTips = hasMacPackage(packages, uibuild.RussianTextPackage)
 		expected, err := exepatch.Patch(original, true, scale, options)
 		if err != nil {
 			return nil, err
 		}
-		matches := bytes.Equal(patched, expected)
-		if !matches && options.HdCursors && options.CursorScale == 4 {
-			// Earlier prepared ×4 executables used the ×2 point scale.
-			legacy := options
-			legacy.CursorScale = 2
-			old, err := exepatch.Patch(original, true, scale, legacy)
-			if err != nil {
-				return nil, err
-			}
-			matches = bytes.Equal(patched, old)
-		}
-		if matches {
+		if bytes.Equal(patched, expected) {
 			if installed != nil {
 				preparedOptions := options
 				installed.Scale = scale
