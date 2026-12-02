@@ -695,6 +695,8 @@ public:
         moreActions->setMenu(actions);
         importTextures = actions->addAction(tr("Import textures…"));
         connect(importTextures, &QAction::triggered, this, [this] { chooseTextureArchive(false); });
+        exportCachedTextures = actions->addAction(tr("Export textures…"));
+        connect(exportCachedTextures, &QAction::triggered, this, [this] { chooseTextureArchive(true); });
         removeInstalled = actions->addAction(tr("Remove mod…"));
         footer->addWidget(moreActions);
         connect(removeInstalled, &QAction::triggered, this, [this] {
@@ -1067,12 +1069,13 @@ private:
         startBackend("inspect");
     }
 
-    bool canExportTextures() const {
+    bool canExportCompletedTextures() const {
         return config.value("textureArchives").toBool() && completed && (installed || !handoffFolder.isEmpty());
     }
 
     void chooseTextureArchive(bool exporting) {
-        if (running || inspecting || paused || (exporting ? !canExportTextures() : completed))
+        if (running || inspecting || paused || !config.value("textureArchives").toBool() ||
+            (completed && !(exporting && canExportCompletedTextures())))
             return;
         QStringList cacheArgs;
         if (const auto *cache = fieldById("cache")) {
@@ -1462,9 +1465,10 @@ private:
         play->setVisible(completed && (!handoffFolder.isEmpty() || (installed && !config.value("completionUrl").toString().isEmpty())));
         const bool archives = config.value("textureArchives").toBool();
         importTextures->setVisible(archives);
+        exportCachedTextures->setVisible(archives);
         removeInstalled->setVisible(reconfigurable);
         moreActions->setVisible(!completed && !paused && (archives || reconfigurable));
-        exportTextures->setVisible(canExportTextures());
+        exportTextures->setVisible(canExportCompletedTextures());
         if (completed) {
             counter->hide();
             details->hide();
@@ -1536,7 +1540,7 @@ private:
     QString resolutionFlag;
     QComboBox *resolution = nullptr;
     QPushButton *primary, *pause, *closeInstalled, *play, *moreActions, *exportTextures;
-    QAction *importTextures, *removeInstalled;
+    QAction *importTextures, *exportCachedTextures, *removeInstalled;
 };
 
 } // namespace
